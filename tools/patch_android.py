@@ -50,7 +50,7 @@ def patch_gradle():
     print('patch:', g.relative_to(ROOT))
 
     if g == kts:
-        s = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', s)
+        s = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', s)
         s = s.replace('signingConfig = signingConfigs.getByName("debug")',
                       'signingConfig = signingConfigs.getByName("release")')
         props = '''import java.util.Properties
@@ -79,8 +79,8 @@ dependencies {
 }
 '''
     else:
-        s = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 23', s)
-        s = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 23', s)
+        s = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', s)
+        s = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 24', s)
         s = s.replace('signingConfig = signingConfigs.debug', 'signingConfig = signingConfigs.release')
         s = s.replace('signingConfig signingConfigs.debug', 'signingConfig signingConfigs.release')
         s = s.replace('android {', PROPS + 'android {\n' + SIGNING, 1)
