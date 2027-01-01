@@ -100,11 +100,10 @@ jobs:
             -storepass "${{ secrets.SIGNING_PASSWORD }}" -alias msapp 2>/dev/null \
             | grep 'SHA256:' | head -1 | awk '{print $NF}' | tr -d ':' | tr 'A-F' 'a-f')
           APK_CERT=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk \
-            | grep 'Signer #1 certificate SHA-256 digest' | head -1 | awk '{print $NF}' \
+            | grep -i 'certificate SHA-256 digest' | head -1 | awk '{print $NF}' \
             | tr -d ':' | tr 'A-F' 'a-f')
           echo "::notice::SIGN keystore=$KEYTOOL_CERT"
           echo "::notice::SIGN apk=$APK_CERT"
-          echo "::notice::SIGN raw=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -i 'sha-256' | head -2)"
           if [ -z "$KEYTOOL_CERT" ] || [ "$KEYTOOL_CERT" != "$APK_CERT" ]; then
             echo "::error::SIGN 指纹不一致 keystore=$KEYTOOL_CERT apk=$APK_CERT"
             exit 1
