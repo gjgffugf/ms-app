@@ -99,7 +99,8 @@ jobs:
             -storepass "${{ secrets.SIGNING_PASSWORD }}" -alias msapp 2>/dev/null \
             | grep 'SHA256:' | head -1 | tr -d ' :' | tr 'A-F' 'a-f')
           APK_CERT=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk \
-            | grep 'Signer #1 certificate SHA-256' | head -1 | tr -d ' :' | cut -d' ' -f5 | tr 'A-F' 'a-f')
+            | grep 'Signer #1 certificate SHA-256 digest' | head -1 | awk '{print $NF}' \
+            | tr -d ':' | tr 'A-F' 'a-f')
           echo "keystore SHA256=$KEYTOOL_CERT"
           echo "apk      SHA256=$APK_CERT"
           test -n "$KEYTOOL_CERT" && test "$KEYTOOL_CERT" = "$APK_CERT"
