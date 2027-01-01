@@ -78,7 +78,12 @@ class UpdateService extends ChangeNotifier {
     checking = true;
     checkError = null;
     notifyListeners();
-    for (final url in [kVersionJsonUrl, kLatestApiUrl]) {
+    for (final url in [
+      kVersionJsonUrl,
+      kLatestApiUrl,
+      kDirectVersionJsonUrl,
+      kDirectLatestApiUrl,
+    ]) {
       try {
         final res = await http.get(
           Uri.parse(url),

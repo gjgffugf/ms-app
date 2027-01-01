@@ -13,6 +13,11 @@ const String kVersionJsonUrl =
     '${kCheckProxy}github.com/$kRepo/releases/latest/download/version.json';
 const String kLatestApiUrl =
     '${kCheckProxy}api.github.com/repos/$kRepo/releases/latest';
+/// 代理链路整体不可达时的最终直连兜底，保证检查更新始终可用
+const String kDirectVersionJsonUrl =
+    'https://github.com/$kRepo/releases/latest/download/version.json';
+const String kDirectLatestApiUrl =
+    'https://api.github.com/repos/$kRepo/releases/latest';
 
 String releaseApkDirectUrl(String tag, String apk) =>
     'https://github.com/$kRepo/releases/download/$tag/$apk';
