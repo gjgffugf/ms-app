@@ -1,0 +1,97 @@
+name: 构建并发布 Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-release
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+
+      - name: 生成 Android 壳
+        run: |
+          flutter create --platforms=android --org com.msapp.music --project-name ms_app --no-pub .
+          python3 tools/patch_android.py
+
+      - name: 还原本地生成的签名密钥
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          SIGNING_ALIAS: ${{ secrets.SIGNING_ALIAS }}
+        run: |
+          set -e
+          mkdir -p android/app
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/ms-app-release.jks
+            PW="${SIGNING_PASSWORD:-MsApp_2127_SignKey_100Y}"
+            ALIAS="${SIGNING_ALIAS:-msapp}"
+          else
+            echo "::warning::未配置 KEYSTORE_BASE64，构建临时生成同规格 100 年密钥"
+            PW="MsApp_2127_SignKey_100Y"
+            ALIAS="msapp"
+            keytool -genkeypair -v -keystore android/app/ms-app-release.jks \
+              -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 36500 \
+              -storepass "$PW" -keypass "$PW" \
+              -dname "CN=MS App, OU=Mobile, O=MS App Project, L=Fangchenggang, ST=Guangxi, C=CN" 2>/dev/null
+          fi
+          cat > android/key.properties <<EOF
+          storePassword=$PW
+          keyPassword=$PW
+          keyAlias=$ALIAS
+          storeFile=ms-app-release.jks
+          EOF
+          keytool -list -v -keystore android/app/ms-app-release.jks -storepass "$PW" 2>/dev/null | grep 'Valid from'
+
+      - name: 拉取依赖
+        run: flutter pub get
+
+      - name: 读取版本号
+        id: ver
+        run: |
+          RAW=$(python3 -c "import re;print(re.search(r'^version: (\S+)', open('pubspec.yaml').read(), re.M).group(1))")
+          echo "version=${RAW%+*}" >> "$GITHUB_OUTPUT"
+          echo "build=${RAW#*+}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${RAW%+*}" >> "$GITHUB_OUTPUT"
+
+      - name: 构建签名 APK
+        run: |
+          flutter build apk --release \
+            --dart-define=APP_VERSION=${{ steps.ver.outputs.version }} \
+            --dart-define=APP_BUILD=${{ steps.ver.outputs.build }}
+
+      - name: 生成更新清单
+        run: python3 tools/gen_version.py
+
+      - name: 发布 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: MS 音乐 ${{ steps.ver.outputs.version }}
+          body_path: RELEASE_BODY.md
+          make_latest: true
+          files: |
+            build/app/outputs/flutter-apk/app-release.apk
+            version.json

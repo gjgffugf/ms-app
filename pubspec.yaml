@@ -1,0 +1,29 @@
+name: ms_app
+description: 简洁流畅的音乐播放器，洛雪自定义音源 + 液态玻璃主题。
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  animations: ^2.0.11
+  audio_service: ^0.18.12
+  flutter_inappwebview: ^6.1.0
+  http: ^1.2.0
+  just_audio: ^0.10.0
+  path_provider: ^2.1.0
+  permission_handler: ^11.3.0
+  provider: ^6.1.2
+  shared_preferences: ^2.3.0
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/lx_host.js
+    - assets/xinghai_latest.js
