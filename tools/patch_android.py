@@ -95,8 +95,8 @@ dependencies {
         if idx >= 0:
             insert = idx + len('compileOptions {')
             s = s[:insert] + '\n        coreLibraryDesugaringEnabled true' + s[insert:]
-            deps = deps.replace('\n}', '    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.4"\n}') \
-                if g == groovy else deps.replace('\n}', '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}')
+            deps = deps.replace('\n}', '\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.0.4"\n}') \
+                if g == groovy else deps.replace('\n}', '\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}')
 
     if 'dependencies {' not in s and 'dependencies{' not in s:
         s += '\n' + deps
