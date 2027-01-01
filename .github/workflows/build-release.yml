@@ -66,7 +66,12 @@ jobs:
           keytool -list -v -keystore android/app/ms-app-release.jks -storepass "$PW" 2>/dev/null | grep 'Valid from'
 
       - name: 拉取依赖
-        run: flutter pub get
+        run: |
+          set -o pipefail
+          if ! flutter pub get 2>&1 | tee pubget.log; then
+            tail -60 pubget.log | while IFS= read -r line; do echo "::error::PUBGET $line"; done
+            exit 1
+          fi
 
       - name: 读取版本号
         id: ver
@@ -78,9 +83,13 @@ jobs:
 
       - name: 构建签名 APK
         run: |
-          flutter build apk --release \
+          set -o pipefail
+          if ! flutter build apk --release \
             --dart-define=APP_VERSION=${{ steps.ver.outputs.version }} \
-            --dart-define=APP_BUILD=${{ steps.ver.outputs.build }}
+            --dart-define=APP_BUILD=${{ steps.ver.outputs.build }} 2>&1 | tee build.log; then
+            tail -80 build.log | while IFS= read -r line; do echo "::error::BUILD $line"; done
+            exit 1
+          fi
 
       - name: 生成更新清单
         run: python3 tools/gen_version.py
