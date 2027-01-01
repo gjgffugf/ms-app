@@ -109,6 +109,25 @@ dependencies {
     g.write_text(s)
 
 
+def patch_settings():
+    """audio_session 0.2.x 使用 Kotlin 2.x 的 compilerOptions DSL，需同步提升 KGP。"""
+    for name in ('settings.gradle', 'settings.gradle.kts'):
+        f = AND / name
+        if not f.exists():
+            continue
+        s = f.read_text()
+        orig = s
+        s = re.sub(r'(id\s+["\']org\.jetbrains\.kotlin\.android["\']\s+version\s+)["\'][\w.\-]+["\']',
+                   r'\1"2.1.0"', s)
+        s = re.sub(r'(ext\.kotlin_version\s*=\s*)["\'][\w.\-]+["\']', r'\1"2.1.0"', s)
+        if s != orig:
+            f.write_text(s)
+            print('kotlin plugin -> 2.1.0 in', name)
+        else:
+            print('kotlin plugin 声明未匹配，保持模板版本:', name)
+        break
+
+
 def patch_main_activity():
     kdir = AND / 'app/src/main/kotlin'
     files = list(kdir.rglob('MainActivity.kt'))
@@ -126,5 +145,6 @@ def patch_main_activity():
 if __name__ == '__main__':
     copy_overrides()
     patch_gradle()
+    patch_settings()
     patch_main_activity()
     print('Android 壳配置完成')
