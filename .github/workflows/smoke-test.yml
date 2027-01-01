@@ -48,20 +48,19 @@ jobs:
           disk-size: 2048M
           script: |
             set +e
-            {
-              echo "=== adb devices ==="; adb devices
-              echo "=== install ==="; adb install -r app-release.apk 2>&1
-              echo "=== packages ==="; adb shell pm list packages | grep -i msapp
-              echo "=== start ==="; adb shell am start -n com.msapp.music.ms_app/.MainActivity 2>&1
-              sleep 25
-              echo "=== focus ==="; adb shell dumpsys activity activities | grep -iE "mResumedActivity|topResumedActivity" | head -5
-              echo "=== proc ==="; adb shell ps -A | grep -i msapp
-              echo "=== displayed ==="; adb logcat -d | grep -i "Displayed com.msapp" | tail -5
-              echo "=== crash/errors ==="; adb logcat -d -v brief '*:E' | grep -iE "flutter|msapp|AndroidRuntime|FATAL|audio|Error|Exception" | tail -100
-              echo "=== flutter log ==="; adb logcat -d | grep -iE "flutter|msapp" | tail -80
-            } > smoke-report.txt 2>&1
+            adb devices > step-devices.txt 2>&1
+            adb install -r app-release.apk > step-install.txt 2>&1
+            echo "INSTALL_RC=$?" >> step-install.txt
+            adb shell pm list packages | grep -i msapp > step-packages.txt 2>&1
+            adb shell am start -n com.msapp.music.ms_app/.MainActivity > step-start.txt 2>&1
+            sleep 25
+            adb shell ps -A | grep -i msapp > step-proc.txt 2>&1
             adb logcat -d > logcat.txt
-            echo "::notice::SMOKE_REPORT_B64=$(base64 -w0 smoke-report.txt | head -c 12000)"
+            grep -i "Displayed com.msapp" logcat.txt | tail -5 > step-displayed.txt 2>&1
+            grep -iE "flutter|msapp|AndroidRuntime|FATAL" logcat.txt | tail -100 > step-flutter.txt 2>&1
+            for f in step-devices.txt step-install.txt step-packages.txt step-start.txt step-proc.txt step-displayed.txt step-flutter.txt; do
+              echo "::notice::SMOKE $f: $(tr '\n' ' ' < "$f" | head -c 1200)"
+            done
 
       - name: 上传日志
         if: always()
@@ -70,5 +69,5 @@ jobs:
           name: smoke-logcat
           path: |
             logcat.txt
-            smoke-report.txt
+            step-*.txt
           if-no-files-found: ignore
