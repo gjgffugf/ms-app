@@ -57,11 +57,6 @@ ThemeData buildAppTheme(Brightness brightness, bool glass) {
       height: 68,
       labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
     ),
-    cardTheme: CardTheme(
-      elevation: 0,
-      color: glass ? Colors.transparent : scheme.surfaceContainerLow,
-      clipBehavior: Clip.antiAlias,
-    ),
     listTileTheme: const ListTileThemeData(minVerticalPadding: 8),
     extensions: <ThemeExtension<dynamic>>[
       GlassTheme(

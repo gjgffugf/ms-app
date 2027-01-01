@@ -34,7 +34,10 @@ class GlassSurface extends StatelessWidget {
 
     if (!on) {
       return Card(
+        elevation: 0,
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(borderRadius: borderRadius),
+        clipBehavior: Clip.antiAlias,
         child: content,
       );
     }
