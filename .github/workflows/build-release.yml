@@ -91,6 +91,20 @@ jobs:
             exit 1
           fi
 
+      - name: 校验 APK 签名证书
+        run: |
+          set -e
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          KEYTOOL_CERT=$(keytool -list -v -keystore android/app/ms-app-release.jks \
+            -storepass "${{ secrets.SIGNING_PASSWORD }}" -alias msapp 2>/dev/null \
+            | grep 'SHA256:' | head -1 | tr -d ' :' | tr 'A-F' 'a-f')
+          APK_CERT=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk \
+            | grep 'Signer #1 certificate SHA-256' | head -1 | tr -d ' :' | cut -d' ' -f5 | tr 'A-F' 'a-f')
+          echo "keystore SHA256=$KEYTOOL_CERT"
+          echo "apk      SHA256=$APK_CERT"
+          test -n "$KEYTOOL_CERT" && test "$KEYTOOL_CERT" = "$APK_CERT"
+          echo "APK 签名证书与本地生成的 100 年密钥一致"
+
       - name: 生成更新清单
         run: python3 tools/gen_version.py
 
