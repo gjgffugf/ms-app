@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/models.dart';
+import '../../core/theme.dart';
 import '../../services/lx_source.dart';
 import '../../services/player.dart';
 import '../../services/update.dart';

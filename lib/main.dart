@@ -15,7 +15,7 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   audioHandler = await AudioService.init(
     builder: () => MusicAudioHandler(),
-    config: const AudioServiceConfig(
+    config: AudioServiceConfig(
       androidNotificationChannelId: 'com.msapp.music.audio',
       androidNotificationChannelName: 'MS 音乐播放',
       androidNotificationOngoing: true,

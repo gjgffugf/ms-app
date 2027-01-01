@@ -54,7 +54,7 @@ class LxHost {
     if (_controller == null) return start();
     _ready = false;
     for (final c in _waiting.values) {
-      if (!c.isCompleted) c.completeError(const StateError('音源已重载'));
+      if (!c.isCompleted) c.completeError(StateError('音源已重载'));
     }
     _waiting.clear();
     await _controller!.loadUrl(urlRequest: URLRequest(url: WebUri('about:blank')));

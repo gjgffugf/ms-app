@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../core/motion.dart';
+import '../../core/theme.dart';
 import '../glass.dart';
 
 class CoverArt extends StatelessWidget {

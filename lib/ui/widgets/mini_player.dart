@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/motion.dart';
+import '../../core/theme.dart';
 import '../../services/player.dart';
 import '../../services/update.dart';
 import '../glass.dart';
