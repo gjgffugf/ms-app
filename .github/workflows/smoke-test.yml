@@ -1,0 +1,72 @@
+name: 启动冒烟测试
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["构建并发布 Release"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 启用 KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules || true
+          sudo udevadm trigger --name-match=kvm || true
+
+      - name: 下载最新 Release APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          URL=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+            https://api.github.com/repos/gjgffugf/ms-app/releases/latest \
+            | python3 -c "import sys,json;d=json.load(sys.stdin);print([a['browser_download_url'] for a in d['assets'] if a['name']=='app-release.apk'][0])")
+          echo "下载 $URL"
+          curl -L -sS --retry 3 -o app-release.apk "$URL"
+          ls -la app-release.apk
+          python3 -c "
+          import zipfile
+          z=zipfile.ZipFile('app-release.apk')
+          print('AndroidManifest:', 'AndroidManifest.xml' in z.namelist())
+          print('classes.dex:', any(n.startswith('classes') and n.endswith('.dex') for n in z.namelist()))
+          "
+
+      - name: 启动并抓崩溃日志
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disk-size: 2048M
+          script: |
+            set +e
+            adb install -r app-release.apk
+            adb logcat -c
+            adb shell am start -n com.msapp.music.ms_app/.MainActivity
+            sleep 25
+            echo "=== 当前焦点 ==="
+            adb shell dumpsys activity activities | grep -iE "mResumedActivity|topResumedActivity" | head -5
+            echo "=== 进程 ==="
+            adb shell ps -A | grep ms_app
+            echo "=== 错误日志 ==="
+            adb logcat -d -v brief '*:E' | grep -iE "flutter|msapp|AndroidRuntime|FATAL|Error|Exception" | tail -120
+            echo "=== 启动耗时 ==="
+            adb logcat -d | grep -i "Displayed com.msapp.music.ms_app" | tail -5
+            adb logcat -d > /tmp/logcat.txt
+            cp /tmp/logcat.txt logcat.txt
+
+      - name: 上传日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-logcat
+          path: logcat.txt
+          if-no-files-found: ignore
