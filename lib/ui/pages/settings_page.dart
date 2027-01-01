@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../main.dart' show kDiagKey;
 import '../../core/theme.dart';
 import '../../services/lx_source.dart';
 import '../../services/player.dart';
@@ -222,6 +223,26 @@ class _SettingsPageState extends State<SettingsPage> with AutomaticKeepAliveClie
             leading: const Icon(Icons.code_rounded),
             title: Text(kRepo),
             subtitle: const Text('通知栏控制、音质选择、歌词、睡眠定时、下载与自动更新', style: TextStyle(fontSize: 11)),
+          ),
+          FutureBuilder<String?>(
+            future: Future.value(context.read<AppState>().prefs.getString(kDiagKey)),
+            builder: (_, snap) => ListTile(
+              leading: const Icon(Icons.medical_information_outlined),
+              title: const Text('启动诊断'),
+              subtitle: Text(snap.data?.isEmpty ?? true
+                  ? '暂无异常记录'
+                  : snap.data!.split('\n').take(4).join('\n'),
+                  style: const TextStyle(fontSize: 10.5)),
+              onTap: () => showDialog<void>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('启动诊断'),
+                  content: SingleChildScrollView(
+                      child: Text(snap.data ?? '暂无异常记录', style: const TextStyle(fontSize: 11))),
+                  actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('关闭'))],
+                ),
+              ),
+            ),
           ),
         ]),
       ],

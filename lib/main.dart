@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,20 +12,69 @@ import 'services/update.dart';
 import 'state/app_state.dart';
 import 'ui/app_shell.dart';
 
+/// 启动诊断信息写入本地，供「设置 → 关于」查看，避免异常时只留白屏。
+const String kDiagKey = 'startup_diagnostics';
+
+Future<void> _record(SharedPreferences prefs, String msg) async {
+  final old = prefs.getString(kDiagKey) ?? '';
+  final line = '${DateTime.now().toIso8601String().substring(0, 19)} $msg';
+  await prefs.setString(kDiagKey, '$old\n$line'.trim());
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-  audioHandler = await AudioService.init(
-    builder: () => MusicAudioHandler(),
-    config: AudioServiceConfig(
-      androidNotificationChannelId: 'com.msapp.music.audio',
-      androidNotificationChannelName: 'MS 音乐播放',
-      androidNotificationOngoing: true,
-      androidStopForegroundOnPause: false,
-      androidNotificationIcon: 'mipmap/ic_launcher',
-    ),
+
+  // 构建期异常在 release 下默认是灰白屏，改成可读的错误页
+  ErrorWidget.builder = (details) => Material(
+        child: ColoredBox(
+          color: const Color(0xFF1B1B22),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.error_outline_rounded, color: Colors.orangeAccent, size: 42),
+                  const SizedBox(height: 12),
+                  const Text('界面渲染出错', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 10),
+                  Text(details.exceptionAsString(),
+                      style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  FlutterError.onError = (d) {
+    unawaited(_record(prefs, 'FlutterError ${d.exceptionAsString()}'));
+    FlutterError.presentError(d);
+  };
+
+  // AudioService.init 在部分机型上会因前台服务绑定失败而一直挂起，
+  // 导致 runApp 永远不执行 —— 表现为「白屏加载不出来」。加超时与本地兜底。
+  try {
+    audioHandler = await AudioService.init(
+      builder: () => MusicAudioHandler(),
+      config: AudioServiceConfig(
+        androidNotificationChannelId: 'com.msapp.music.audio',
+        androidNotificationChannelName: 'MS 音乐播放',
+        androidNotificationOngoing: true,
+        androidStopForegroundOnPause: false,
+        androidNotificationIcon: 'mipmap/ic_launcher',
+      ),
+    ).timeout(const Duration(seconds: 8));
+    await _record(prefs, 'AudioService 就绪');
+  } catch (e) {
+    audioHandler = MusicAudioHandler();
+    await _record(prefs, 'AudioService 不可用，已降级为本地播放：$e');
+  }
+
+  runZonedGuarded(
+    () => runApp(MsApp(prefs: prefs)),
+    (e, s) => unawaited(_record(prefs, '未捕获异常 $e')),
   );
-  runApp(MsApp(prefs: prefs));
 }
 
 class MsApp extends StatelessWidget {

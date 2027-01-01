@@ -81,10 +81,7 @@ class TrackTile extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final tile = ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      leading: Hero(
-        tag: 'cover:${track.key}',
-        child: CoverArt(url: track.cover, size: 48),
-      ),
+      leading: CoverArt(url: track.cover, size: 48),
       title: Text(track.name.isEmpty ? '未知歌曲' : track.name,
           maxLines: 1, overflow: TextOverflow.ellipsis,
           style: TextStyle(fontWeight: active ? FontWeight.w700 : FontWeight.w500,
