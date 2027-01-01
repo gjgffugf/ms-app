@@ -69,7 +69,7 @@ jobs:
         run: |
           set -o pipefail
           if ! flutter pub get 2>&1 | tee pubget.log; then
-            tail -60 pubget.log | while IFS= read -r line; do echo "::error::PUBGET $line"; done
+            python3 tools/diag.py pubget.log PUBGET
             exit 1
           fi
 
@@ -87,7 +87,7 @@ jobs:
           if ! flutter build apk --release \
             --dart-define=APP_VERSION=${{ steps.ver.outputs.version }} \
             --dart-define=APP_BUILD=${{ steps.ver.outputs.build }} 2>&1 | tee build.log; then
-            tail -80 build.log | while IFS= read -r line; do echo "::error::BUILD $line"; done
+            python3 tools/diag.py build.log BUILD
             exit 1
           fi
 
