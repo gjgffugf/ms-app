@@ -52,29 +52,31 @@ Future<void> main() async {
     FlutterError.presentError(d);
   };
 
-  // AudioService.init 在部分机型上会因前台服务绑定失败而一直挂起，
-  // 导致 runApp 永远不执行 —— 表现为「白屏加载不出来」。加超时与本地兜底。
-  try {
-    audioHandler = await AudioService.init(
-      builder: () => MusicAudioHandler(),
-      config: AudioServiceConfig(
-        androidNotificationChannelId: 'com.msapp.music.audio',
-        androidNotificationChannelName: 'MS 音乐播放',
-        androidNotificationOngoing: true,
-        androidStopForegroundOnPause: false,
-        androidNotificationIcon: 'mipmap/ic_launcher',
-      ),
-    ).timeout(const Duration(seconds: 8));
-    await _record(prefs, 'AudioService 就绪');
-  } catch (e) {
-    audioHandler = MusicAudioHandler();
-    await _record(prefs, 'AudioService 不可用，已降级为本地播放：$e');
-  }
-
+  // 首帧不等待任何平台服务：AudioService.init 在部分机型上会因前台服务
+  // 绑定失败而挂起，导致 runApp 迟迟不执行 —— 表现为「白屏加载不出来」。
+  // 先创建本地播放器并立即渲染，再在后台尝试接入通知栏/媒体按键（复用同一实例）。
+  audioHandler = MusicAudioHandler();
   runZonedGuarded(
     () => runApp(MsApp(prefs: prefs)),
     (e, s) => unawaited(_record(prefs, '未捕获异常 $e')),
   );
+  unawaited(() async {
+    try {
+      await AudioService.init(
+        builder: () => audioHandler,
+        config: AudioServiceConfig(
+          androidNotificationChannelId: 'com.msapp.music.audio',
+          androidNotificationChannelName: 'MS 音乐播放',
+          androidNotificationOngoing: true,
+          androidStopForegroundOnPause: false,
+          androidNotificationIcon: 'mipmap/ic_launcher',
+        ),
+      ).timeout(const Duration(seconds: 10));
+      await _record(prefs, '通知栏服务就绪');
+    } catch (e) {
+      await _record(prefs, '通知栏服务不可用，已降级为本地播放：$e');
+    }
+  }());
 }
 
 class MsApp extends StatelessWidget {
