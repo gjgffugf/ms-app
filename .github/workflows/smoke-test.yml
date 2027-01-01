@@ -59,9 +59,19 @@ jobs:
             echo "=== 错误日志 ==="
             adb logcat -d -v brief '*:E' | grep -iE "flutter|msapp|AndroidRuntime|FATAL|Error|Exception" | tail -120
             echo "=== 启动耗时 ==="
-            adb logcat -d | grep -i "Displayed com.msapp.music.ms_app" | tail -5
-            adb logcat -d > /tmp/logcat.txt
-            cp /tmp/logcat.txt logcat.txt
+            DISPLAYED=$(adb logcat -d | grep -i "Displayed com.msapp.music.ms_app" | tail -3)
+            echo "::notice::SMOKE displayed=$DISPLAYED"
+            FOCUS=$(adb shell dumpsys activity activities | grep -iE "mResumedActivity|topResumedActivity" | head -3)
+            echo "::notice::SMOKE focus=$FOCUS"
+            PROC=$(adb shell ps -A | grep ms_app)
+            echo "::notice::SMOKE proc=$PROC"
+            ERRS=$(adb logcat -d -v brief '*:E' | grep -iE "flutter|msapp|AndroidRuntime|FATAL|Error|Exception" | tail -25)
+            echo "::notice::SMOKE errors=$ERRS"
+            adb logcat -d > logcat.txt
+            if [ -z "$DISPLAYED" ] || [ -z "$PROC" ]; then
+              echo "::error::SMOKE 应用未成功启动（无 Activity 显示或无进程）"
+              exit 1
+            fi
 
       - name: 上传日志
         if: always()
