@@ -4,15 +4,18 @@ import 'dart:convert';
 const platformCodes = ['wy', 'kg', 'tx', 'kw', 'mg', 'qs'];
 const platformLabels = ['网易云', '酷狗', 'QQ音乐', '酷我', '咪咕', '汽水'];
 
-/// 统一封面地址：补全协议、强制 HTTPS、替换酷狗占位符、网易云缩略图参数。
+/// 统一封面地址：补全协议、替换酷狗占位符与尺寸参数、网易云缩略图参数。
+/// 不强制升级 http → https：酷狗 imge 等 CDN 在部分网络下只提供明文地址，
+/// 由 artCandidates() 生成协议互切候选，Manifest 也已允许明文流量。
 String? normalizeArtUrl(String? raw) {
   if (raw == null) return null;
   var s = raw.trim();
   if (s.isEmpty) return null;
   if (s.startsWith('//')) s = 'https:$s';
-  if (s.startsWith('http://')) s = 'https://${s.substring(7)}';
-  if (!s.startsWith('https://')) return null;
-  s = s.replaceAll('{size}', '400');
+  if (!s.startsWith('http://') && !s.startsWith('https://')) return null;
+  s = s.replaceAll('{size}', '400')
+      .replaceAll('/100/', '/400/')
+      .replaceAll('?param=130y130', '?param=300y300');
   if (s.contains('music.126.net') && !s.contains('?')) s = '$s?param=300y300';
   return s;
 }

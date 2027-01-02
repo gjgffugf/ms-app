@@ -262,10 +262,36 @@ Future<void> showUpdateSheet(BuildContext context) async {
                           style: const TextStyle(fontSize: 11.5)),
                     ]),
                   ),
+                if (u.deltaStage == 'patching')
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      LinearProgressIndicator(value: u.deltaPatchProgress.toDouble()),
+                      const SizedBox(height: 6),
+                      Text('正在合成差量包 ${(u.deltaPatchProgress * 100).toStringAsFixed(0)}%',
+                          style: const TextStyle(fontSize: 11.5)),
+                    ]),
+                  ),
                 Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                   if (task != null && !task.finished)
                     TextButton(onPressed: () => u.cancel('apk'), child: const Text('取消下载')),
-                  if (task?.status == DownloadStatus.done)
+                  if (u.deltaStage == 'ready')
+                    FilledButton.icon(
+                      icon: const Icon(Icons.install_mobile_rounded),
+                      label: const Text('安装差量包'),
+                      onPressed: () async {
+                        final ok = await u.installPatchedApk();
+                        _toast(c, ok ? '已唤起安装程序' : '无法唤起安装');
+                      },
+                    )
+                  else if (u.deltaForCurrent() != null && info.hasUpdate)
+                    FilledButton.icon(
+                      icon: const Icon(Icons.bolt_rounded),
+                      label: Text('差量 ${u.deltaForCurrent()!.sizeText}'),
+                      onPressed: (u.deltaStage == 'downloading' || u.deltaStage == 'patching')
+                          ? null : () => u.updateWithDelta(),
+                    )
+                  else if (task?.status == DownloadStatus.done)
                     FilledButton.icon(
                       icon: const Icon(Icons.install_mobile_rounded),
                       label: const Text('安装'),

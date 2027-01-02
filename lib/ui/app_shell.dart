@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/permissions.dart';
 import '../core/theme.dart';
+import '../main.dart' show recordDiagnostics;
 import '../services/lx_source.dart';
 import '../services/update.dart';
 import '../state/app_state.dart';
@@ -17,18 +19,41 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _index = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final app = context.read<AppState>();
       context.read<LxSource>().initialize(app.sourceUrl);
       // 静默检查更新，不打扰启动流程
       context.read<UpdateService>().check();
+    });
+    _checkPermission();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// 冷启动与每次从后台回到前台都检查通知权限
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkPermission();
+  }
+
+  void _checkPermission() {
+    Future(() async {
+      try {
+        final status = await ensureNotificationPermission();
+        await recordDiagnostics('进入应用检查通知权限：$status');
+      } catch (_) {}
     });
   }
 

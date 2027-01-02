@@ -7,6 +7,28 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import '../core/constants.dart';
 import '../core/models.dart';
+import 'delta_patch.dart';
+
+/// 一个可用差分包：从 from 版本合成到 to 版本
+class DeltaInfo {
+  final int from;
+  final int to;
+  final String file;
+  final int size;
+  final String baseSha256;
+  final String targetSha256;
+
+  const DeltaInfo({
+    required this.from,
+    required this.to,
+    required this.file,
+    required this.size,
+    required this.baseSha256,
+    required this.targetSha256,
+  });
+
+  String get sizeText => '${(size / 1048576).toStringAsFixed(1)} MB';
+}
 
 class UpdateInfo {
   final String version;
@@ -15,6 +37,7 @@ class UpdateInfo {
   final int build;
   final int size;
   final String changelog;
+  final List<DeltaInfo> patches;
 
   const UpdateInfo({
     required this.version,
@@ -23,6 +46,7 @@ class UpdateInfo {
     required this.build,
     this.size = 0,
     this.changelog = '',
+    this.patches = const [],
   });
 
   bool get hasUpdate => build > kAppBuild;
@@ -70,6 +94,29 @@ class UpdateService extends ChangeNotifier {
   DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
 
   DownloadTask? get apkTask => tasks['apk'];
+  DownloadTask? get deltaTask => tasks['delta'];
+
+  /// 差量更新状态：idle / downloading / patching / ready / failed
+  String deltaStage = 'idle';
+  double deltaPatchProgress = 0;
+  String? deltaError;
+  String? patchedApkPath;
+
+  /// 当前安装版本能用的差分包
+  DeltaInfo? deltaForCurrent() {
+    final u = info;
+    if (u == null || !u.hasUpdate) return null;
+    for (final p in u.patches) {
+      if (p.from == kAppBuild && p.to == u.build) return p;
+    }
+    return null;
+  }
+
+  /// 差分包下载也走 v4.gh-proxy.com，失败直连兜底
+  String _deltaProxyUrl(String tag, String file) =>
+      '$kDownloadProxy${_deltaDirectUrl(tag, file)}';
+  String _deltaDirectUrl(String tag, String file) =>
+      'https://github.com/$kRepo/releases/download/$tag/$file';
   List<DownloadTask> get allTasks => tasks.values.toList()
     ..sort((a, b) => a.id.compareTo(b.id));
 
@@ -133,6 +180,25 @@ class UpdateService extends ChangeNotifier {
       }
     }
     if (apk.isEmpty) apk = 'app-release.apk';
+    final patches = <DeltaInfo>[];
+    final plist = d['patches'];
+    if (plist is List) {
+      for (final e in plist) {
+        if (e is! Map) continue;
+        final m = Map<String, dynamic>.from(e);
+        final f = (m['file'] ?? '').toString();
+        if (f.isEmpty || (m['baseSha256'] ?? '').toString().isEmpty ||
+            (m['targetSha256'] ?? '').toString().isEmpty) continue;
+        patches.add(DeltaInfo(
+          from: m['from'] is num ? (m['from'] as num).toInt() : 0,
+          to: m['to'] is num ? (m['to'] as num).toInt() : 0,
+          file: f,
+          size: m['size'] is num ? (m['size'] as num).toInt() : 0,
+          baseSha256: m['baseSha256'].toString(),
+          targetSha256: m['targetSha256'].toString(),
+        ));
+      }
+    }
     return UpdateInfo(
       version: version,
       tag: tag,
@@ -140,6 +206,7 @@ class UpdateService extends ChangeNotifier {
       build: build,
       size: size,
       changelog: (d['changelog'] ?? d['body'] ?? '优化播放体验').toString().trim(),
+      patches: patches,
     );
   }
 
@@ -154,6 +221,79 @@ class UpdateService extends ChangeNotifier {
       isApk: true,
       fallbackUrl: releaseApkDirectUrl(u.tag, u.apk),
     );
+  }
+
+  /// 差量更新：下载补丁 → 校验底包 → 合成 APK → 校验目标 → 供安装。
+  /// 任一环节失败自动回退全量包下载。
+  Future<bool> updateWithDelta() async {
+    final p = deltaForCurrent();
+    final u = info;
+    if (p == null || u == null) {
+      await downloadApk();
+      return false;
+    }
+    try {
+      deltaStage = 'downloading';
+      deltaError = null;
+      deltaPatchProgress = 0;
+      notifyListeners();
+      await startDownload(
+        id: 'delta',
+        url: _deltaProxyUrl(u.tag, p.file),
+        fileName: p.file,
+        fallbackUrl: _deltaDirectUrl(u.tag, p.file),
+        subDir: 'updates',
+      );
+      final task = deltaTask;
+      if (task == null || task.status != DownloadStatus.done || task.path == null) {
+        throw StateError(task?.error ?? '差分包下载失败');
+      }
+
+      deltaStage = 'patching';
+      notifyListeners();
+      final base = await _native.invokeMethod<String>('getBaseApkPath');
+      if (base == null || base.isEmpty) throw StateError('无法读取已安装 APK');
+      final baseSha = await sha256File(base);
+      if (baseSha.toLowerCase() != p.baseSha256.toLowerCase()) {
+        throw StateError('底包校验不匹配，需下载完整安装包');
+      }
+
+      final ext = await getExternalStorageDirectory();
+      if (ext == null) throw StateError('无法获取存储目录');
+      final dir = Directory('${ext.path}/updates');
+      await dir.create(recursive: true);
+      final out = '${dir.path}/patched-${u.tag.replaceAll(RegExp(r'[^\w.+-]'), '_')}.apk';
+      final result = await DeltaPatcher.apply(base, task.path!, out,
+          onProgress: (v) {
+        deltaPatchProgress = v;
+        notifyListeners();
+      });
+      final sha = result[0] as String;
+      if (sha.toLowerCase() != p.targetSha256.toLowerCase()) {
+        await File(out).delete();
+        throw StateError('合成结果校验失败');
+      }
+      patchedApkPath = out;
+      deltaStage = 'ready';
+      notifyListeners();
+      return true;
+    } catch (e) {
+      deltaError = e.toString().replaceFirst('Exception: ', '');
+      deltaStage = 'failed';
+      notifyListeners();
+      await downloadApk();
+      return false;
+    }
+  }
+
+  Future<bool> installPatchedApk() async {
+    final p = patchedApkPath;
+    if (p == null || deltaStage != 'ready') return false;
+    try {
+      return await _native.invokeMethod<bool>('installApk', {'path': p}) ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// 音乐下载：拿到音源直链后落盘到应用外部目录
@@ -181,12 +321,13 @@ class UpdateService extends ChangeNotifier {
     required String fileName,
     bool isApk = false,
     String? fallbackUrl,
+    String? subDir,
   }) async {
     final old = tasks[id];
     if (old != null && !old.finished) cancel(id);
     final base = await getExternalStorageDirectory();
     if (base == null) throw StateError('无法获取存储目录');
-    final dir = Directory('${base.path}/${isApk ? 'updates' : 'music'}');
+    final dir = Directory('${base.path}/${subDir ?? (isApk ? 'updates' : 'music')}');
     await dir.create(recursive: true);
     final path = '${dir.path}/$fileName';
     final task = DownloadTask(id: id, url: url, fileName: fileName, isApk: isApk)

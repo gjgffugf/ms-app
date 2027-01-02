@@ -70,6 +70,7 @@ class _PlayerPageState extends State<PlayerPage> {
                             borderRadius: BorderRadius.circular(28),
                             child: CoverArt(
                               url: p.coverUrl ?? t.cover,
+                              track: t,
                               size: MediaQuery.of(context).size.width - 76,
                               radius: 28,
                               icon: Icons.album_rounded,

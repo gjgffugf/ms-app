@@ -236,18 +236,43 @@ class _SettingsPageState extends State<SettingsPage> with AutomaticKeepAliveClie
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (u.deltaTask != null && !u.deltaTask!.finished)
+                        LinearProgressIndicator(value: u.deltaTask!.progress.toDouble()),
+                      if (u.deltaStage == 'patching')
+                        LinearProgressIndicator(value: u.deltaPatchProgress.toDouble()),
                       if (task != null && !task.finished)
                         LinearProgressIndicator(value: task.progress.toDouble()),
                       const SizedBox(height: 8),
                       Row(children: [
-                        FilledButton.icon(
+                        if (u.deltaForCurrent() != null)
+                          FilledButton.icon(
+                            icon: const Icon(Icons.bolt_rounded),
+                            label: Text(u.deltaStage == 'ready'
+                                ? '差量包已就绪'
+                                : (u.deltaStage == 'downloading' || u.deltaStage == 'patching'
+                                    ? '差量更新中…'
+                                    : '差量更新 ${u.deltaForCurrent()!.sizeText}')),
+                            onPressed: (u.deltaStage == 'downloading' || u.deltaStage == 'patching')
+                                ? null : () => u.updateWithDelta(),
+                          ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonalIcon(
                           icon: const Icon(Icons.download_rounded),
                           label: Text(task?.status == DownloadStatus.done
-                              ? '重新下载' : (task?.status == DownloadStatus.running ? '下载中…' : '下载安装包')),
+                              ? '重新下载' : (task?.status == DownloadStatus.running ? '下载中…' : '完整包')),
                           onPressed: task?.status == DownloadStatus.running ? null : () => u.downloadApk(),
                         ),
                         const Spacer(),
-                        if (task?.status == DownloadStatus.done)
+                        if (u.deltaStage == 'ready')
+                          TextButton(onPressed: () async {
+                            final ok = await u.installPatchedApk();
+                            if (c.mounted) {
+                              ScaffoldMessenger.of(c).showSnackBar(SnackBar(
+                                  content: Text(ok ? '已唤起安装程序' : '无法唤起安装'),
+                                  behavior: SnackBarBehavior.floating));
+                            }
+                          }, child: const Text('安装')),
+                        if (task?.status == DownloadStatus.done && u.deltaStage != 'ready')
                           TextButton(onPressed: () async {
                             final ok = await u.installApk();
                             if (c.mounted) {
@@ -258,7 +283,11 @@ class _SettingsPageState extends State<SettingsPage> with AutomaticKeepAliveClie
                           }, child: const Text('安装')),
                       ]),
                       const SizedBox(height: 4),
-                      Text('安装包经 v4.gh-proxy.com 加速下载',
+                      Text(u.deltaError != null
+                          ? '差分包不可用（${u.deltaError}），已自动回退完整安装包'
+                          : (u.deltaForCurrent() != null
+                              ? '差分包合成后校验签名一致再安装；完整包 ${info.sizeText}，差量包 ${u.deltaForCurrent()!.sizeText}'
+                              : '安装包经 v4.gh-proxy.com 加速下载'),
                           style: TextStyle(fontSize: 10.5, color: cs.onSurface.withOpacity(.5))),
                     ]),
                   ),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import '../core/models.dart';
 import '../state/app_state.dart';
+import 'artwork.dart';
 import 'lx_source.dart';
 import 'search.dart';
 
@@ -105,9 +106,10 @@ enum RepeatMode { off, all, one }
 class PlayerController extends ChangeNotifier {
   final AppState app;
   final LxSource source;
+  final ArtworkService artwork;
   final SearchService search = SearchService();
 
-  PlayerController({required this.app, required this.source}) {
+  PlayerController({required this.app, required this.source, required this.artwork}) {
     audioHandler.onSkipNext = next;
     audioHandler.onSkipPrevious = previous;
     _subs = [
@@ -212,10 +214,17 @@ class PlayerController extends ChangeNotifier {
             : null;
         coverUrl = normalizeArtUrl(art) ?? art;
       }
-      final resolvedArt = normalizeArtUrl(coverUrl);
-      if (resolvedArt != null && resolvedArt != t.cover && _index >= 0 && _index < _queue.length) {
-        _queue[_index] = t.copyWith(cover: resolvedArt);
-        app.updateCover(t.key, resolvedArt);
+      var resolvedArt = normalizeArtUrl(coverUrl);
+      if (resolvedArt == null) {
+        try { resolvedArt = normalizeArtUrl(await artwork.resolve(t)); } catch (_) {}
+      }
+      if (resolvedArt != null) {
+        unawaited(artwork.accept(t, resolvedArt));
+        coverUrl = resolvedArt;
+        if (resolvedArt != t.cover && _index >= 0 && _index < _queue.length) {
+          _queue[_index] = t.copyWith(cover: resolvedArt);
+          app.updateCover(t.key, resolvedArt);
+        }
       }
       await audioHandler.load(url, mediaItemOf(t, resolvedArt), autoplay: autoplay);
       if (seekTo != null && seekTo > Duration.zero) await audioHandler.seek(seekTo);

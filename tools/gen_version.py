@@ -22,6 +22,14 @@ changelog = os.environ.get('CHANGELOG', '').strip() or (
     '• 检查更新（gh-proxy.com）与安装包下载（v4.gh-proxy.com）'
 )
 
+patches = []
+delta_file = ROOT / 'delta.json'
+if delta_file.exists():
+    try:
+        patches = json.loads(delta_file.read_text()).get('patches', [])
+    except Exception:
+        patches = []
+
 data = {
     'version': version,
     'build': build,
@@ -33,13 +41,21 @@ data = {
     'repo': 'gjgffugf/ms-app',
     'check_proxy': 'https://gh-proxy.com/',
     'download_proxy': 'https://v4.gh-proxy.com/',
+    'patches': patches,
 }
 (ROOT / 'version.json').write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
 
+delta_note = ''
+if patches:
+    p = patches[0]
+    delta_note = (f"**差量更新**：`{p['file']}`（{p['size'] / 1048576:.1f} MB，"
+                  f"自 +{p['from']} 合成；已装旧版可在应用内直接差量更新）  \n")
+
 body = f"## MS 音乐 {version} (+{build})\n\n{changelog}\n\n" \
        f"**安装包**：`app-release.apk`（{(size / 1048576):.1f} MB）  \n" \
+       f"{delta_note}" \
        f"**加速下载**：https://v4.gh-proxy.com/https://github.com/gjgffugf/ms-app/releases/download/{tag}/app-release.apk\n\n" \
-       f"应用内「设置 → 检查更新」通过 gh-proxy.com 读取 `version.json`，" \
-       f"下载安装包走 v4.gh-proxy.com，下载完成后可直接唤起安装。\n"
+       f"应用内「设置 → 检查更新」通过 gh-proxy.com 读取 `version.json`；" \
+       f"差量包与完整安装包均走 v4.gh-proxy.com，差量包经底包/目标双重 SHA256 校验后合成安装，失败自动回退完整包。\n"
 (ROOT / 'RELEASE_BODY.md').write_text(body)
 print(json.dumps(data, ensure_ascii=False))

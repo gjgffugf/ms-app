@@ -110,6 +110,15 @@ jobs:
           fi
           echo "APK 签名证书与本地生成的 100 年密钥一致"
 
+      - name: 生成差分包
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          sudo apt-get update -qq || true
+          sudo apt-get install -y bsdiff || true
+          python3 tools/gen_delta.py || echo '{}' > delta.json
+
       - name: 生成更新清单
         run: python3 tools/gen_version.py
 
@@ -123,3 +132,4 @@ jobs:
           files: |
             build/app/outputs/flutter-apk/app-release.apk
             version.json
+            patch-*-*.bsdiff

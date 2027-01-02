@@ -25,6 +25,7 @@ class MainActivity : FlutterActivity() {
                     "getRefreshRate" -> result.success(currentRefreshRate())
                     "setHighRefreshRate" -> result.success(setHighRefreshRate())
                     "setAutoRefreshRate" -> result.success(setAutoRefreshRate())
+                    "getBaseApkPath" -> result.success(applicationInfo.sourceDir)
                     else -> result.notImplemented()
                 }
             }

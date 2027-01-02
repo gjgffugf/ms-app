@@ -51,7 +51,7 @@ class MiniPlayer extends StatelessWidget {
             ),
             Row(children: [
               const SizedBox(width: 8),
-              Hero(tag: 'cover:${t.key}', child: CoverArt(url: p.coverUrl ?? t.cover, size: 42, radius: 10)),
+              Hero(tag: 'cover:${t.key}', child: CoverArt(url: p.coverUrl ?? t.cover, track: t, size: 42, radius: 10)),
               const SizedBox(width: 10),
               Expanded(
                 child: GestureDetector(

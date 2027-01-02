@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/permissions.dart';
 import 'core/refresh.dart';
 import 'core/theme.dart';
+import 'services/artwork.dart';
 import 'services/lx_source.dart';
 import 'services/player.dart';
 import 'services/update.dart';
@@ -21,6 +22,12 @@ Future<void> _record(SharedPreferences prefs, String msg) async {
   final old = prefs.getString(kDiagKey) ?? '';
   final line = '${DateTime.now().toIso8601String().substring(0, 19)} $msg';
   await prefs.setString(kDiagKey, '$old\n$line'.trim());
+}
+
+/// 供其他模块记录启动/运行时诊断（设置 → 关于 → 启动诊断可查看）
+Future<void> recordDiagnostics(String msg) async {
+  final prefs = await SharedPreferences.getInstance();
+  await _record(prefs, msg);
 }
 
 Future<void> main() async {
@@ -65,14 +72,11 @@ Future<void> main() async {
   // 首帧之后立刻申请通知权限（仅首次启动）并自适应设备最高刷新率
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(() async {
-      if (prefs.getBool('notif_asked') != true) {
-        await prefs.setBool('notif_asked', true);
-        try {
-          final status = await Permission.notification.request();
-          await _record(prefs, '通知权限申请结果：$status');
-        } catch (e) {
-          await _record(prefs, '通知权限申请失败：$e');
-        }
+      try {
+        final status = await ensureNotificationPermission();
+        await _record(prefs, '启动检查通知权限：$status');
+      } catch (e) {
+        await _record(prefs, '通知权限检查失败：$e');
       }
       if (prefs.getBool('highRefresh') ?? true) {
         final hz = await RefreshRate.applyHighest();
@@ -108,11 +112,13 @@ class MsApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AppState(prefs)),
+        ChangeNotifierProvider(create: (_) => ArtworkService(prefs)),
         ChangeNotifierProvider(create: (_) => LxSource()),
         ChangeNotifierProvider(
           create: (c) => PlayerController(
             app: c.read<AppState>(),
             source: c.read<LxSource>(),
+            artwork: c.read<ArtworkService>(),
           ),
         ),
         ChangeNotifierProvider(create: (_) => UpdateService()),
