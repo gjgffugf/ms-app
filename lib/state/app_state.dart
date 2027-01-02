@@ -33,6 +33,10 @@ class AppState extends ChangeNotifier {
     _quality = prefs.getString('quality') ?? '320k';
     _sourceUrl = prefs.getString('sourceUrl') ?? kDefaultSourceUrl;
     _volume = prefs.getDouble('volume') ?? 1.0;
+    _lyricStyle = prefs.getString('lyricStyle') ?? 'classic';
+    _lyricScale = prefs.getDouble('lyricScale') ?? 1.0;
+    _glow = prefs.getDouble('glow') ?? 0.6;
+    _highRefresh = prefs.getBool('highRefresh') ?? true;
     liked = Track.listFromJson(prefs.getString('liked'));
     recent = Track.listFromJson(prefs.getString('recent'));
     final raw = prefs.getString('playlists');
@@ -51,6 +55,10 @@ class AppState extends ChangeNotifier {
   late String _quality;
   late String _sourceUrl;
   late double _volume;
+  late String _lyricStyle;   // classic / shangyang / liuguang
+  late double _lyricScale;
+  late double _glow;
+  late bool _highRefresh;
   List<Track> liked = [];
   List<Track> recent = [];
   Map<String, List<Track>> playlists = {};
@@ -60,6 +68,10 @@ class AppState extends ChangeNotifier {
   String get quality => _quality;
   String get sourceUrl => _sourceUrl;
   double get volume => _volume;
+  String get lyricStyle => _lyricStyle;
+  double get lyricScale => _lyricScale;
+  double get glow => _glow;
+  bool get highRefresh => _highRefresh;
   ThemeMode get materialThemeMode => switch (_themeMode) { 1 => ThemeMode.light, 2 => ThemeMode.dark, _ => ThemeMode.system };
 
   set glass(bool v) { _glass = v; prefs.setBool('glass', v); notifyListeners(); }
@@ -67,6 +79,24 @@ class AppState extends ChangeNotifier {
   set quality(String v) { _quality = v; prefs.setString('quality', v); notifyListeners(); }
   set sourceUrl(String v) { _sourceUrl = v.trim(); prefs.setString('sourceUrl', _sourceUrl); notifyListeners(); }
   set volume(double v) { _volume = v.clamp(0.0, 1.0); prefs.setDouble('volume', _volume); notifyListeners(); }
+  set lyricStyle(String v) { _lyricStyle = v; prefs.setString('lyricStyle', v); notifyListeners(); }
+  set lyricScale(double v) { _lyricScale = v.clamp(0.8, 1.4); prefs.setDouble('lyricScale', _lyricScale); notifyListeners(); }
+  set glow(double v) { _glow = v.clamp(0.0, 1.0); prefs.setDouble('glow', _glow); notifyListeners(); }
+  set highRefresh(bool v) { _highRefresh = v; prefs.setBool('highRefresh', v); notifyListeners(); }
+
+  /// 播放时补全的封面同步回曲库，避免列表一直显示占位图
+  void updateCover(String key, String art) {
+    void patch(List<Track> list) {
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].key == key) list[i] = list[i].copyWith(cover: art);
+      }
+    }
+    patch(liked);
+    patch(recent);
+    for (final l in playlists.values) patch(l);
+    _saveLists();
+    notifyListeners();
+  }
 
   bool isLiked(Track t) => liked.any((e) => e.key == t.key);
 

@@ -23,19 +23,30 @@ class MiniPlayer extends StatelessWidget {
         final t = p.current;
         if (t == null) return const SizedBox.shrink();
         final cs = Theme.of(context).colorScheme;
-        final total = p.duration.inMilliseconds;
-        final progress = total > 0 ? (p.position.inMilliseconds / total).clamp(0.0, 1.0) : 0.0;
-
         final bar = Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: progress.toDouble(),
-                minHeight: 2.5,
-                backgroundColor: cs.primary.withOpacity(.12),
-                color: cs.primary,
+            // 直接订阅播放器的时间流：即使控制条被折叠/缩小也持续刷新
+            StreamBuilder<Duration?>(
+              stream: p.durationStream,
+              initialData: p.duration,
+              builder: (_, ds) => StreamBuilder<Duration>(
+                stream: p.positionStream,
+                initialData: p.position,
+                builder: (_, ps) {
+                  final total = ds.data?.inMilliseconds ?? 0;
+                  final pos = ps.data ?? Duration.zero;
+                  final value = total > 0 ? (pos.inMilliseconds / total).clamp(0.0, 1.0) : 0.0;
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: value.toDouble(),
+                      minHeight: 2.5,
+                      backgroundColor: cs.primary.withOpacity(.12),
+                      color: cs.primary,
+                    ),
+                  );
+                },
               ),
             ),
             Row(children: [

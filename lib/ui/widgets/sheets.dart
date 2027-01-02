@@ -43,8 +43,6 @@ Widget _title(BuildContext context, String text) => Padding(
 Future<void> showTrackSheet(BuildContext context, Track t) async {
   final app = context.read<AppState>();
   final player = context.read<PlayerController>();
-  final source = context.read<LxSource>();
-  final updater = context.read<UpdateService>();
   final cs = Theme.of(context).colorScheme;
 
   await _sheet<void>(
@@ -74,21 +72,53 @@ Future<void> showTrackSheet(BuildContext context, Track t) async {
               ListTile(leading: const Icon(Icons.playlist_add_rounded), title: const Text('加入歌单'),
                 onTap: () { Navigator.pop(context); showAddToPlaylistSheet(context, t); }),
             ListTile(leading: const Icon(Icons.download_rounded), title: const Text('下载到本地'),
-              onTap: () async {
+              subtitle: const Text('可选择音质', style: TextStyle(fontSize: 11)),
+              onTap: () {
                 Navigator.pop(context);
-                _toast(context, '正在获取下载链接…');
-                try {
-                  final url = await source.musicUrl(t, player.effectiveQuality(t.source));
-                  await updater.downloadTrack(t, url);
-                  _toast(context, '已加入下载任务：${t.name}');
-                } catch (e) {
-                  _toast(context, '下载失败：$e');
-                }
+                showDownloadQualitySheet(context, t);
               }),
           ]),
         ),
       ],
     ),
+  );
+}
+
+/// 下载前选音质：每个档位单独向音源取链，文件名带档位标识
+Future<void> showDownloadQualitySheet(BuildContext context, Track t) async {
+  final player = context.read<PlayerController>();
+  final source = context.read<LxSource>();
+  final updater = context.read<UpdateService>();
+  final list = availableQualityList(source, track: t);
+  final preferred = player.effectiveQuality(t.source);
+
+  await _sheet<void>(
+    context,
+    Column(mainAxisSize: MainAxisSize.min, children: [
+      _title(context, '下载音质 · ${t.name}'),
+      Flexible(
+        child: ListView(shrinkWrap: true, children: [
+          ...list.map((q) => ListTile(
+            leading: Icon(q == preferred ? Icons.check_circle_rounded : Icons.high_quality_rounded,
+                color: q == preferred ? Theme.of(context).colorScheme.primary : null),
+            title: Text(qualityLabel(q)),
+            subtitle: Text(q == preferred ? '当前播放音质' : '按该档位请求音源，无资源时自动降档',
+                style: const TextStyle(fontSize: 11)),
+            onTap: () async {
+              Navigator.pop(context);
+              _toast(context, '正在获取 ${qualityLabel(q)} 下载链接…');
+              try {
+                final url = await source.musicUrl(t, q);
+                await updater.downloadTrack(t, url, quality: q);
+                _toast(context, '已加入下载：${t.name} · ${qualityLabel(q)}');
+              } catch (e) {
+                _toast(context, '下载失败：$e');
+              }
+            },
+          )),
+        ]),
+      ),
+    ]),
   );
 }
 
@@ -110,10 +140,7 @@ Future<void> showAddToPlaylistSheet(BuildContext context, Track t) async {
   );
 }
 
-Future<void> showQualitySheet(BuildContext context, {Track? track}) async {
-  final app = context.read<AppState>();
-  final player = context.read<PlayerController>();
-  final source = context.read<LxSource>();
+List<String> availableQualityList(LxSource source, {Track? track}) {
   final set = <String>{};
   for (final p in (track == null ? ['wy', 'kg'] : [track.source])) {
     if (source.ready) {
@@ -126,6 +153,14 @@ Future<void> showQualitySheet(BuildContext context, {Track? track}) async {
   for (final q in set) {
     if (!list.contains(q)) list.add(q);
   }
+  return list;
+}
+
+Future<void> showQualitySheet(BuildContext context, {Track? track}) async {
+  final app = context.read<AppState>();
+  final player = context.read<PlayerController>();
+  final source = context.read<LxSource>();
+  final list = availableQualityList(source, track: track);
   await _sheet<void>(
     context,
     Column(mainAxisSize: MainAxisSize.min, children: [

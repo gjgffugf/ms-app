@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/refresh.dart';
 import 'core/theme.dart';
 import 'services/lx_source.dart';
 import 'services/player.dart';
@@ -60,6 +62,24 @@ Future<void> main() async {
     () => runApp(MsApp(prefs: prefs)),
     (e, s) => unawaited(_record(prefs, '未捕获异常 $e')),
   );
+  // 首帧之后立刻申请通知权限（仅首次启动）并自适应设备最高刷新率
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(() async {
+      if (prefs.getBool('notif_asked') != true) {
+        await prefs.setBool('notif_asked', true);
+        try {
+          final status = await Permission.notification.request();
+          await _record(prefs, '通知权限申请结果：$status');
+        } catch (e) {
+          await _record(prefs, '通知权限申请失败：$e');
+        }
+      }
+      if (prefs.getBool('highRefresh') ?? true) {
+        final hz = await RefreshRate.applyHighest();
+        await _record(prefs, '刷新率已设为 ${RefreshRate.label(hz)}');
+      }
+    }());
+  });
   unawaited(() async {
     try {
       await AudioService.init(

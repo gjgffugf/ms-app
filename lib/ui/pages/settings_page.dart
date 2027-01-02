@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../core/refresh.dart';
 import '../../main.dart' show kDiagKey;
 import '../../core/theme.dart';
 import '../../services/lx_source.dart';
@@ -9,6 +10,7 @@ import '../../services/update.dart';
 import '../../state/app_state.dart';
 import '../glass.dart';
 import '../widgets/sheets.dart';
+import '../widgets/lyric_stage.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -18,6 +20,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> with AutomaticKeepAliveClientMixin {
   late final TextEditingController _sourceCtrl;
+  double _hz = 0;
 
   @override
   bool get wantKeepAlive => true;
@@ -26,6 +29,9 @@ class _SettingsPageState extends State<SettingsPage> with AutomaticKeepAliveClie
   void initState() {
     super.initState();
     _sourceCtrl = TextEditingController(text: context.read<AppState>().sourceUrl);
+    RefreshRate.current().then((v) {
+      if (mounted) setState(() => _hz = v);
+    });
   }
 
   @override
@@ -96,6 +102,53 @@ class _SettingsPageState extends State<SettingsPage> with AutomaticKeepAliveClie
               selected: {app.themeMode},
               onSelectionChanged: (s) => app.themeMode = s.first,
             ),
+          ),
+        ]),
+        _card(context, '个性化 · 歌词舞台', [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            child: SegmentedButton<String>(
+              segments: lyricStyleNames.entries
+                  .map((e) => ButtonSegment<String>(value: e.key, label: Text(e.value)))
+                  .toList(),
+              selected: {app.lyricStyle},
+              onSelectionChanged: (v) => app.lyricStyle = v.first,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text('商鞅·上扬与流光为全屏沉浸式舞台：封面模糊打底、大字上扬/流光入场、逐字扫光推进，参考 Folia 的歌词动画思路。',
+                style: TextStyle(fontSize: 11.5, height: 1.5, color: cs.onSurface.withOpacity(.6))),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(children: [
+              const Text('歌词字号', style: TextStyle(fontSize: 12)),
+              Expanded(child: Slider(value: app.lyricScale, min: .8, max: 1.4,
+                  onChanged: (v) => app.lyricScale = v)),
+              Text('${(app.lyricScale * 100).round()}%', style: const TextStyle(fontSize: 11)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(children: [
+              const Text('光晕强度', style: TextStyle(fontSize: 12)),
+              Expanded(child: Slider(value: app.glow, min: 0, max: 1,
+                  onChanged: (v) => app.glow = v)),
+              Text('${(app.glow * 100).round()}%', style: const TextStyle(fontSize: 11)),
+            ]),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.speed_rounded),
+            title: const Text('自适应最高刷新率'),
+            subtitle: Text('当前 ${RefreshRate.label(_hz)} · 自动匹配设备支持的 90 / 120 / 144Hz',
+                style: const TextStyle(fontSize: 11)),
+            value: app.highRefresh,
+            onChanged: (v) async {
+              app.highRefresh = v;
+              final hz = v ? await RefreshRate.applyHighest() : await RefreshRate.applyAuto();
+              if (mounted) setState(() => _hz = hz);
+            },
           ),
         ]),
         _card(context, '播放', [

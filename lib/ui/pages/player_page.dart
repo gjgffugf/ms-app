@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/models.dart';
@@ -8,6 +7,7 @@ import '../../services/player.dart';
 import '../../state/app_state.dart';
 import '../glass.dart';
 import '../widgets/sheets.dart';
+import '../widgets/lyric_stage.dart';
 import '../widgets/track_tile.dart';
 
 String _mmss(Duration d) =>
@@ -20,22 +20,7 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  final _lyricScroll = ScrollController();
-  int _lastLyric = -1;
   double? _dragValue;
-
-  @override
-  void dispose() {
-    _lyricScroll.dispose();
-    super.dispose();
-  }
-
-  void _scrollLyric(int index, int count) {
-    if (index == _lastLyric || !_lyricScroll.hasClients || count == 0) return;
-    _lastLyric = index;
-    final offset = (index * 42 - 90).clamp(0.0, _lyricScroll.position.maxScrollExtent);
-    _lyricScroll.animateTo(offset.toDouble(), duration: kPageDuration, curve: kSpringish);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -118,48 +103,14 @@ class _PlayerPageState extends State<PlayerPage> {
                                 padding: const EdgeInsets.symmetric(horizontal: 16),
                                 child: Text(p.notice!, textAlign: TextAlign.center,
                                     style: TextStyle(fontSize: 12.5, color: cs.error))))
-                            : lyrics.isEmpty
-                                ? Center(child: Text('暂无歌词',
-                                    style: TextStyle(fontSize: 12.5, color: cs.onSurface.withOpacity(.45))))
-                                : StreamBuilder<Duration>(
-                                    stream: p.positionStream,
-                                    initialData: p.position,
-                                    builder: (_, snap) {
-                                      final pos = snap.data ?? Duration.zero;
-                                      var idx = 0;
-                                      for (var i = 0; i < lyrics.length; i++) {
-                                        if (lyrics[i].time <= pos) idx = i; else break;
-                                      }
-                                      WidgetsBinding.instance.addPostFrameCallback(
-                                          (_) => _scrollLyric(idx, lyrics.length));
-                                      return ShaderMask(
-                                        shaderCallback: (r) => const LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
-                                          colors: [Colors.transparent, Colors.white, Colors.white, Colors.transparent],
-                                          stops: [0, .18, .82, 1],
-                                        ).createShader(r),
-                                        child: ListView.builder(
-                                          controller: _lyricScroll,
-                                          padding: const EdgeInsets.symmetric(vertical: 18),
-                                          itemCount: lyrics.length,
-                                          itemBuilder: (_, i) => Container(
-                                            height: 42,
-                                            alignment: Alignment.center,
-                                            child: AnimatedDefaultTextStyle(
-                                              duration: kFastDuration,
-                                              style: TextStyle(
-                                                fontSize: i == idx ? 15 : 13,
-                                                fontWeight: i == idx ? FontWeight.w700 : FontWeight.w400,
-                                                color: i == idx ? cs.primary : cs.onSurface.withOpacity(.45),
-                                              ),
-                                              child: Text(lyrics[i].text, textAlign: TextAlign.center, maxLines: 2),
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
+                            : LyricView(
+                                player: p,
+                                lyrics: p.lyrics,
+                                cover: p.coverUrl ?? t.cover,
+                                style: app.lyricStyle,
+                                scale: app.lyricScale,
+                                glow: app.glow,
+                              ),
                   ),
                   StreamBuilder<Duration>(
                     stream: p.positionStream,

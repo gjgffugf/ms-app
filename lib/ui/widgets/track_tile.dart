@@ -25,17 +25,20 @@ class CoverArt extends StatelessWidget {
       ),
       child: Icon(icon, color: cs.onPrimaryContainer.withOpacity(.75), size: size * .46),
     );
-    if (url == null || !url!.startsWith('http')) {
+    final art = normalizeArtUrl(url);
+    if (art == null) {
       return SizedBox(width: size, height: size, child: placeholder);
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: Image.network(
-        url!,
+        art,
         width: size,
         height: size,
         fit: BoxFit.cover,
         gaplessPlayback: true,
+        cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+        headers: const {'User-Agent': 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 Chrome/120 Safari/537.36'},
         errorBuilder: (_, __, ___) => SizedBox(width: size, height: size, child: placeholder),
       ),
     );

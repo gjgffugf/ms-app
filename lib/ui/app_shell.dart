@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../core/motion.dart';
 import '../core/theme.dart';
 import '../services/lx_source.dart';
 import '../services/update.dart';
@@ -20,7 +19,6 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
-  double _opacity = 1;
 
   @override
   void initState() {
@@ -36,11 +34,7 @@ class _AppShellState extends State<AppShell> {
 
   void _switch(int i) {
     if (i == _index) return;
-    setState(() => _opacity = .82);
-    Future.delayed(const Duration(milliseconds: 90), () {
-      if (!mounted) return;
-      setState(() { _index = i; _opacity = 1; });
-    });
+    setState(() => _index = i);
   }
 
   @override
@@ -61,12 +55,7 @@ class _AppShellState extends State<AppShell> {
       body: AmbientBackground(
         child: SafeArea(
           bottom: false,
-          child: AnimatedOpacity(
-            opacity: _opacity,
-            duration: kFastDuration,
-            curve: kSpringish,
-            child: IndexedStack(index: _index, children: pages),
-          ),
+          child: _SlideFadeStack(index: _index, children: pages),
         ),
       ),
       bottomNavigationBar: Column(
@@ -78,6 +67,73 @@ class _AppShellState extends State<AppShell> {
               : nav,
         ],
       ),
+    );
+  }
+}
+
+/// 底栏切换：旧页轻微左移淡出，新页从右侧滑入淡入；内部仍是 IndexedStack 保活页面状态。
+class _SlideFadeStack extends StatefulWidget {
+  final int index;
+  final List<Widget> children;
+  const _SlideFadeStack({required this.index, required this.children});
+
+  @override
+  State<_SlideFadeStack> createState() => _SlideFadeStackState();
+}
+
+class _SlideFadeStackState extends State<_SlideFadeStack>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 340),
+    value: 1,
+  );
+  late int _shown = widget.index;
+  int? _pending;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(() {
+      if (_pending != null && _c.value >= .5) {
+        final next = _pending!;
+        _pending = null;
+        if (next != _shown) setState(() => _shown = next);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _SlideFadeStack old) {
+    super.didUpdateWidget(old);
+    if (widget.index != old.index) {
+      _pending = widget.index;
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() { _c.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, __) {
+        final t = _c.value;
+        final out = (t / .5).clamp(0.0, 1.0);
+        final inn = ((t - .5) / .5).clamp(0.0, 1.0);
+        final dx = t < .5 ? -0.055 * out : 0.055 * (1 - inn);
+        final opacity = t < .5 ? 1 - .9 * out : inn;
+        return Transform.translate(
+          offset: Offset(dx * width, 0),
+          child: Opacity(
+            opacity: opacity,
+            child: IndexedStack(index: _shown, children: widget.children),
+          ),
+        );
+      },
     );
   }
 }

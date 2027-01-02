@@ -111,7 +111,14 @@ class PlayerController extends ChangeNotifier {
     audioHandler.onSkipNext = next;
     audioHandler.onSkipPrevious = previous;
     _subs = [
-      audioHandler.positionStream.listen((p) => _position = p),
+      audioHandler.positionStream.listen((p) {
+        _position = p;
+        final now = DateTime.now();
+        if (now.difference(_lastPosNotify).inMilliseconds >= 220) {
+          _lastPosNotify = now;
+          notifyListeners();
+        }
+      }),
       audioHandler.durationStream.listen((d) { _duration = d ?? Duration.zero; notifyListeners(); }),
       audioHandler.playingStream.listen((v) { _playing = v; notifyListeners(); }),
     ];
@@ -119,6 +126,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   late final List<StreamSubscription<dynamic>> _subs;
+  DateTime _lastPosNotify = DateTime.fromMillisecondsSinceEpoch(0);
   List<Track> _queue = [];
   int _index = -1;
   Duration _position = Duration.zero;
@@ -140,6 +148,7 @@ class PlayerController extends ChangeNotifier {
   Duration get position => _position;
   Duration get duration => _duration;
   Stream<Duration> get positionStream => audioHandler.positionStream;
+  Stream<Duration?> get durationStream => audioHandler.durationStream;
   Stream<bool> get playingStream => audioHandler.playingStream;
 
   String effectiveQuality(String src) {
@@ -190,7 +199,7 @@ class PlayerController extends ChangeNotifier {
     loading = true;
     notice = null;
     lyrics = [];
-    coverUrl = t.cover;
+    coverUrl = normalizeArtUrl(t.cover) ?? t.cover;
     notifyListeners();
     try {
       final q = effectiveQuality(t.source);
@@ -201,9 +210,14 @@ class PlayerController extends ChangeNotifier {
         art ??= (t.source == 'kg' && (t.hash ?? '').isNotEmpty)
             ? await search.kugouCover(t.hash!)
             : null;
-        coverUrl = art;
+        coverUrl = normalizeArtUrl(art) ?? art;
       }
-      await audioHandler.load(url, mediaItemOf(t, art), autoplay: autoplay);
+      final resolvedArt = normalizeArtUrl(coverUrl);
+      if (resolvedArt != null && resolvedArt != t.cover && _index >= 0 && _index < _queue.length) {
+        _queue[_index] = t.copyWith(cover: resolvedArt);
+        app.updateCover(t.key, resolvedArt);
+      }
+      await audioHandler.load(url, mediaItemOf(t, resolvedArt), autoplay: autoplay);
       if (seekTo != null && seekTo > Duration.zero) await audioHandler.seek(seekTo);
       app.addRecent(t);
       loading = false;

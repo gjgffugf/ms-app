@@ -157,7 +157,7 @@ class UpdateService extends ChangeNotifier {
   }
 
   /// 音乐下载：拿到音源直链后落盘到应用外部目录
-  Future<void> downloadTrack(Track t, String url) async {
+  Future<void> downloadTrack(Track t, String url, {String quality = ''}) async {
     var ext = '.mp3';
     try {
       final p = Uri.parse(url).path.toLowerCase();
@@ -167,10 +167,11 @@ class UpdateService extends ChangeNotifier {
     } catch (_) {}
     final safe = '${t.name}_${t.singer}'
         .replaceAll(RegExp(r'[\\/:*?"<>|\r\n]'), '_');
+    final suffix = quality.isEmpty ? '' : '_$quality';
     await startDownload(
-      id: 'track:${t.key}',
+      id: 'track:${t.key}:$quality',
       url: url,
-      fileName: '${safe.length > 70 ? safe.substring(0, 70) : safe}$ext',
+      fileName: '${safe.length > 70 ? safe.substring(0, 70) : safe}$suffix$ext',
     );
   }
 

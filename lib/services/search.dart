@@ -50,7 +50,7 @@ class SearchService {
         album: (album['name'] ?? '').toString(),
         source: 'wy',
         durationMs: (m['duration'] is num) ? (m['duration'] as num).toInt() : 0,
-        cover: album['picUrl']?.toString(),
+        cover: normalizeArtUrl(album['picUrl']?.toString()),
         extra: {'fee': m['fee']},
       );
     }).where((t) => t.id.isNotEmpty).toList();
@@ -123,7 +123,7 @@ class SearchService {
           .timeout(const Duration(seconds: 8));
       final root = jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
       final img = root['imgUrl']?.toString() ?? root['album_img']?.toString();
-      return img?.replaceAll('{size}', '400');
+      return normalizeArtUrl(img);
     } catch (_) {
       return null;
     }

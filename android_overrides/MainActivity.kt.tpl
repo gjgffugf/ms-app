@@ -22,9 +22,47 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "installApk" -> result.success(if (path == null) false else installApk(path))
                     "openFile" -> result.success(if (path == null) false else openFile(path))
+                    "getRefreshRate" -> result.success(currentRefreshRate())
+                    "setHighRefreshRate" -> result.success(setHighRefreshRate())
+                    "setAutoRefreshRate" -> result.success(setAutoRefreshRate())
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun currentRefreshRate(): Double =
+        windowManager.defaultDisplay.refreshRate.toDouble()
+
+    /** 同分辨率下选择系统声明的最高刷新率：自动适配 90/120/144Hz 等设备。 */
+    private fun setHighRefreshRate(): Double {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return currentRefreshRate()
+        @Suppress("DEPRECATION")
+        val display = windowManager.defaultDisplay
+        val modes = display.supportedModes
+        if (modes.isEmpty()) return currentRefreshRate()
+        val activeId = window.attributes.preferredDisplayModeId
+        val active = modes.firstOrNull { it.modeId == activeId }
+            ?: modes.maxByOrNull { it.physicalWidth * it.physicalHeight }
+        val candidates: List<android.view.Display.Mode> = if (active == null) modes.toList()
+        else modes.filter {
+            it.physicalWidth == active.physicalWidth && it.physicalHeight == active.physicalHeight
+        }
+        val best = (if (candidates.isEmpty()) modes.toList() else candidates)
+            .maxByOrNull { it.refreshRate } ?: return currentRefreshRate()
+        val attrs = window.attributes
+        attrs.preferredDisplayModeId = best.modeId
+        window.attributes = attrs
+        return best.refreshRate.toDouble()
+    }
+
+    private fun setAutoRefreshRate(): Double {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val attrs = window.attributes
+            attrs.preferredDisplayModeId = 0
+            window.attributes = attrs
+        }
+        return currentRefreshRate()
     }
 
     private fun uriFor(path: String): Uri {
