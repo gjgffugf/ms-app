@@ -117,7 +117,11 @@ jobs:
           set -e
           sudo apt-get update -qq || true
           sudo apt-get install -y bsdiff || true
-          python3 tools/gen_delta.py || echo '{}' > delta.json
+          OUT=$(python3 tools/gen_delta.py 2>&1 || true)
+          echo "$OUT"
+          echo "::notice::DELTA $OUT"
+          ls -la patch-*-*.bsdiff 2>/dev/null || true
+          if ! ls patch-*-*.bsdiff >/dev/null 2>&1; then echo '{"patches": []}' > delta.json; fi
 
       - name: 生成更新清单
         run: python3 tools/gen_version.py

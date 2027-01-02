@@ -63,20 +63,29 @@ def main():
         print('获取历史 Release 失败，跳过差分包:', e)
         return 0
 
-    # 找最近一个带 APK 且 build 号小于当前的历史版本
-    import datetime
+    # 找最近一个带 APK 且 build 号小于当前的历史版本。
+    # tag 形如 v0.1.3（不含 +N），真实构建号在 version.json 资产里。
     cands = []
+    tmp = ROOT / 'build/old-version.json'
     for r in releases:
         if r.get('draft'):
             continue
-        m = re.search(r'\+(\d+)$', r.get('tag_name', ''))
-        b = int(m.group(1)) if m else 0
-        apk = next((a for a in r.get('assets', []) if a['name'] == 'app-release.apk'), None)
-        if apk and 0 < b < build:
+        assets = r.get('assets', [])
+        apk = next((a for a in assets if a['name'] == 'app-release.apk'), None)
+        vj = next((a for a in assets if a['name'] == 'version.json'), None)
+        if not apk or not vj:
+            continue
+        try:
+            download(vj['browser_download_url'], tmp)
+            b = int(json.loads(tmp.read_text()).get('build', 0))
+        except Exception as e:
+            print('读取历史版本清单失败', r.get('tag_name'), e)
+            continue
+        if 0 < b < build:
             cands.append((b, r['tag_name'], apk))
     cands.sort(key=lambda x: -x[0])
     if not cands:
-        print('没有可用的历史底包，跳过差分包')
+        print('没有可用的历史底包（需上一版同时含 app-release.apk / version.json），跳过差分包')
         return 0
     from_build, from_tag, asset = cands[0]
     old = ROOT / 'build/old-release.apk'
